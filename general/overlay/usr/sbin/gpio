@@ -15,26 +15,37 @@ help() {
 	echo -e "==================\n"
 }
 
+# The sysfs directory of an exported pin. Most kernels name it gpio<N>; the
+# Fullhan V200 kernel names it GPIO<N>. Prints the lower-case name when neither
+# exists yet, so the "not exported" checks below still fail as before.
+gdir() {
+	if [ ! -d /sys/class/gpio/gpio$1 ] && [ -d /sys/class/gpio/GPIO$1 ]; then
+		echo /sys/class/gpio/GPIO$1
+	else
+		echo /sys/class/gpio/gpio$1
+	fi
+}
+
 exp() {
-	if [ ! -d /sys/class/gpio/gpio$1 ]; then
+	if [ ! -d "$(gdir $1)" ]; then
 		[ ! -f /sys/class/gpio/export ] && echo "Error: No export file!" && exit
 		echo $1 > /sys/class/gpio/export
-		[ ! -f /sys/class/gpio/gpio$1/direction ] && echo "Error: No direction file!" && exit
-		echo out > /sys/class/gpio/gpio$1/direction
+		[ ! -f $(gdir $1)/direction ] && echo "Error: No direction file!" && exit
+		echo out > $(gdir $1)/direction
 	fi
 }
 
 write(){
-	echo $1 > /sys/class/gpio/gpio$2/value
+	echo $1 > $(gdir $2)/value
 }
 
 read() {
-	[ ! -f /sys/class/gpio/gpio$1/value ] && echo "Error: GPIO-$1 is not set" && exit
-	echo $(cat /sys/class/gpio/gpio$1/value)
+	[ ! -f $(gdir $1)/value ] && echo "Error: GPIO-$1 is not set" && exit
+	echo $(cat $(gdir $1)/value)
 }
 
 unexport() {
-	if [ -d /sys/class/gpio/gpio$1 ]; then
+	if [ -d "$(gdir $1)" ]; then
 		echo $1 > /sys/class/gpio/unexport
 	else
 		echo "GPIO-${1} is not exported."
@@ -48,7 +59,7 @@ search() {
 		exp ${pin} && echo "  Exported GPIO-${pin} from kernel space" && echo "	Set GPIO-${pin} to OUTPUT mode"
 		write 0 ${pin} && echo "	  Set GPIO-${pin} to LO level" ; sleep 1
 		write 1 ${pin} && echo "	  Set GPIO-${pin} to HI level" ; sleep 1
-		echo in > /sys/class/gpio/gpio${pin}/direction && echo "	Set GPIO-${pin} to INPUT mode"
+		echo in > $(gdir ${pin})/direction && echo "	Set GPIO-${pin} to INPUT mode"
 		unexport ${pin} && echo "  Unexported GPIO-${pin}"
 		logger HELLO - ${pin}
 	done
