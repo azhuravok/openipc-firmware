@@ -57,8 +57,18 @@ read_sizes()
 		"${LOAD_FULLHAN_CHIP:-/proc/driver/chip}" 2>/dev/null)
 	case "$ddr_mbit" in
 		512|1024|2048) ddr_mb=$((ddr_mbit / 8)) ;;
-		*) ddr_mb=64
-		   logger -s -t load_fullhan "the chip reports no DDR size (${ddr_mbit:-none}): taken as 64 MB" ;;
+		*)
+		   # Chips missing from the kernel's chip table (an FH8856V200 with
+		   # pkg_id 0x7850b) report 0Mbit; U-Boot measured the DDR and keeps
+		   # it in totalmem=, so take that when it is a size these chips
+		   # are made with, before falling back to the 64 MB minimum.
+		   ub_mb=$(fw_printenv -n totalmem 2>/dev/null | sed -n 's/^\([0-9][0-9]*\)[Mm]$/\1/p')
+		   case "$ub_mb" in
+			64|128|256) ddr_mb=$ub_mb
+			   logger -s -t load_fullhan "the chip reports no DDR size (${ddr_mbit:-none}): ${ddr_mb} MB from U-Boot's totalmem" ;;
+			*) ddr_mb=64
+			   logger -s -t load_fullhan "the chip reports no DDR size (${ddr_mbit:-none}): taken as 64 MB" ;;
+		   esac ;;
 	esac
 }
 
